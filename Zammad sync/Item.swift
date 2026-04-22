@@ -5,6 +5,17 @@ class AppState {
     var isLoggedIn = false
     var isCheckingSession = false
     var cookies: [HTTPCookie] = []
+    var lastSyncDate: Date? = UserDefaults.standard.object(forKey: "lastSyncDate") as? Date
+
+    var needsDailySync: Bool {
+        guard let last = lastSyncDate else { return true }
+        return !Calendar.current.isDateInToday(last)
+    }
+
+    func recordSync() {
+        lastSyncDate = Date()
+        UserDefaults.standard.set(lastSyncDate, forKey: "lastSyncDate")
+    }
 
     func login(cookies: [HTTPCookie]) {
         self.cookies = cookies

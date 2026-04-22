@@ -42,6 +42,12 @@ struct ContentView: View {
 
             if isSyncing { ProgressView().scaleEffect(0.8) }
 
+            if let lastSync = appState.lastSyncDate {
+                Text("Laatste sync: \(lastSync.formatted(.relative(presentation: .named)))")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            }
+
             if !statusMessage.isEmpty {
                 Text(statusMessage)
                     .font(.callout)
@@ -64,6 +70,7 @@ struct ContentView: View {
         .task {
             await remindersService.requestAccess()
             await appState.restoreIfValid()
+            await startDailyAutoSync()
         }
     }
 
@@ -74,11 +81,33 @@ struct ContentView: View {
             let tickets = try await ZammadService.fetchMyOpenTickets(cookies: appState.cookies)
             statusMessage = "\(tickets.count) open tickets gevonden..."
             let (created, updated) = try await remindersService.sync(tickets: tickets)
+            appState.recordSync()
             statusMessage = "Klaar: \(created) nieuw aangemaakt, \(updated) bijgewerkt"
         } catch {
             statusMessage = "Fout: \(error.localizedDescription)"
         }
         isSyncing = false
+    }
+
+    private func startDailyAutoSync() async {
+        // Wacht tot sessie hersteld is
+        while appState.isCheckingSession {
+            try? await Task.sleep(for: .seconds(1))
+        }
+        guard appState.isLoggedIn else { return }
+
+        // Direct syncen als nog niet vandaag gedaan
+        if appState.needsDailySync && !isSyncing {
+            await performSync()
+        }
+
+        // Controleer elk uur of een nieuwe dag begonnen is
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(3600))
+            if appState.isLoggedIn && appState.needsDailySync && !isSyncing {
+                await performSync()
+            }
+        }
     }
 }
 
