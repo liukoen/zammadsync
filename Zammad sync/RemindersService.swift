@@ -9,7 +9,7 @@ class RemindersService {
         hasAccess = (try? await store.requestFullAccessToReminders()) ?? false
     }
 
-    func sync(tickets: [ZammadTicket]) async throws -> (created: Int, updated: Int) {
+    func sync(tickets: [ZammadTicket]) async throws -> (created: Int, updated: Int, toClose: [Int]) {
         guard hasAccess else { throw SyncError.noRemindersAccess }
 
         let list = findOrCreateList()
@@ -21,16 +21,26 @@ class RemindersService {
             }
         }
 
+        // Verzamel ticket-IDs van afgevinkte reminders zodat we die in Zammad kunnen sluiten
+        let toClose: [Int] = existing.compactMap { reminder in
+            guard reminder.isCompleted,
+                  let notes = reminder.notes,
+                  let range = notes.range(of: "zammad-id:") else { return nil }
+            return Int(notes[range.upperBound...].prefix(while: { $0.isNumber }))
+        }
+
         var created = 0
         var updated = 0
 
         for ticket in tickets {
             let tag = "zammad-id:\(ticket.id)"
             if let reminder = existing.first(where: { $0.notes?.contains(tag) == true }) {
-                reminder.title = "[\(ticket.number)] \(ticket.title)"
-                reminder.isCompleted = false
-                try store.save(reminder, commit: false)
-                updated += 1
+                // Niet heropenen als gebruiker het al afgevinkt heeft
+                if !reminder.isCompleted {
+                    reminder.title = "[\(ticket.number)] \(ticket.title)"
+                    try store.save(reminder, commit: false)
+                    updated += 1
+                }
             } else {
                 let reminder = EKReminder(eventStore: store)
                 reminder.title = "[\(ticket.number)] \(ticket.title)"
@@ -42,7 +52,7 @@ class RemindersService {
         }
 
         try store.commit()
-        return (created, updated)
+        return (created, updated, toClose)
     }
 
     private func findOrCreateList() -> EKCalendar {

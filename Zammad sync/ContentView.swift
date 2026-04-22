@@ -79,10 +79,19 @@ struct ContentView: View {
         statusMessage = "Tickets ophalen..."
         do {
             let tickets = try await ZammadService.fetchMyOpenTickets(cookies: appState.cookies)
-            statusMessage = "\(tickets.count) open tickets gevonden..."
-            let (created, updated) = try await remindersService.sync(tickets: tickets)
+            let (created, updated, toClose) = try await remindersService.sync(tickets: tickets)
+
+            // Sluit afgevinkte tickets in Zammad
+            var closed = 0
+            for id in toClose {
+                try await ZammadService.closeTicket(id: id, cookies: appState.cookies)
+                closed += 1
+            }
+
             appState.recordSync()
-            statusMessage = "Klaar: \(created) nieuw aangemaakt, \(updated) bijgewerkt"
+            var msg = "Klaar: \(created) nieuw, \(updated) bijgewerkt"
+            if closed > 0 { msg += ", \(closed) afgesloten in Zammad" }
+            statusMessage = msg
         } catch {
             statusMessage = "Fout: \(error.localizedDescription)"
         }

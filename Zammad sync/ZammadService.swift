@@ -46,6 +46,23 @@ enum SyncError: LocalizedError {
 enum ZammadService {
     private static let base = "https://tickets.nsoc.itseqr.net"
 
+    static func closeTicket(id: Int, cookies: [HTTPCookie]) async throws {
+        let session = makeSession()
+        var request = URLRequest(url: URL(string: "\(base)/api/v1/tickets/\(id)")!)
+        request.httpMethod = "PUT"
+        request.setValue(cookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; "), forHTTPHeaderField: "Cookie")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        // Stuur CSRF token mee als die in de cookies zit (vereist door Rails)
+        if let csrf = cookies.first(where: { $0.name.lowercased().contains("csrf") })?.value {
+            request.setValue(csrf, forHTTPHeaderField: "X-CSRF-Token")
+        }
+        request.httpBody = try? JSONSerialization.data(withJSONObject: ["state": "closed"])
+        let (_, resp) = try await session.data(for: request)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200...299).contains(status) else { throw SyncError.apiError(status) }
+    }
+
     static func validateSession(cookies: [HTTPCookie]) async -> Bool {
         let session = makeSession()
         let result = try? await get(session, path: "/api/v1/users/me", cookies: cookies)
