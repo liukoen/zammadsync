@@ -1,59 +1,151 @@
-//
-//  ContentView.swift
-//  Zammad sync
-//
-//  Created by Koen Liu on 22/04/2026.
-//
-
 import SwiftUI
-import SwiftData
+import WebKit
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
+    @State private var appState = AppState()
+    @State private var remindersService = RemindersService()
+    @State private var showLogin = false
+    @State private var loginAttemptID = UUID()
+    @State private var isSyncing = false
+    @State private var statusMessage = ""
 
     var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
+        VStack(spacing: 24) {
+            Image(systemName: appState.isLoggedIn ? "checkmark.circle.fill" : "ticket")
+                .font(.system(size: 52))
+                .foregroundStyle(appState.isLoggedIn ? Color.green : Color.secondary)
+
+            Text(appState.isLoggedIn ? "Ingelogd bij Zammad" : "Niet ingelogd")
+                .font(.headline)
+
+            if appState.isCheckingSession {
+                ProgressView("Sessie controleren...")
+                    .progressViewStyle(.circular)
+            } else if appState.isLoggedIn {
+                HStack(spacing: 12) {
+                    Button(isSyncing ? "Bezig..." : "Sync naar Reminders") {
+                        Task { await performSync() }
                     }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isSyncing)
+
+                    Button("Uitloggen") { appState.logout() }
+                        .buttonStyle(.bordered)
                 }
-                .onDelete(perform: deleteItems)
-            }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-            .toolbar {
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
+            } else {
+                Button("Inloggen via Keycloak") {
+                    loginAttemptID = UUID()
+                    showLogin = true
                 }
+                .buttonStyle(.borderedProminent)
             }
-        } detail: {
-            Text("Select an item")
+
+            if isSyncing { ProgressView().scaleEffect(0.8) }
+
+            if !statusMessage.isEmpty {
+                Text(statusMessage)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 300)
+            }
+        }
+        .padding(40)
+        .frame(width: 380, height: 300)
+        .sheet(isPresented: $showLogin) {
+            LoginSheet(
+                onCookiesReceived: { cookies in
+                    appState.login(cookies: cookies)
+                },
+                onDismiss: { showLogin = false }
+            )
+            .id(loginAttemptID)
+        }
+        .task {
+            await remindersService.requestAccess()
+            await appState.restoreIfValid()
         }
     }
 
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
+    private func performSync() async {
+        isSyncing = true
+        statusMessage = "Tickets ophalen..."
+        do {
+            let tickets = try await ZammadService.fetchMyOpenTickets(cookies: appState.cookies)
+            statusMessage = "\(tickets.count) open tickets gevonden..."
+            let (created, updated) = try await remindersService.sync(tickets: tickets)
+            statusMessage = "Klaar: \(created) nieuw aangemaakt, \(updated) bijgewerkt"
+        } catch {
+            statusMessage = "Fout: \(error.localizedDescription)"
         }
+        isSyncing = false
     }
+}
 
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
+struct LoginSheet: View {
+    let onCookiesReceived: ([HTTPCookie]) -> Void
+    let onDismiss: () -> Void
+    // Closure die cookies ophaalt uit de WKWebView — gezet zodra makeNSView klaar is
+    @State private var captureAction: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Log in → wacht op Zammad dashboard → klik 'Klaar ✓'")
+                    .font(.headline)
+                Spacer()
+                Button("Klaar ✓") { captureAction?() }
+                    .buttonStyle(.borderedProminent)
+                Button("Annuleren") { onDismiss() }
+                    .buttonStyle(.plain)
+                    .padding(.leading, 8)
+            }
+            .padding()
+            Divider()
+            LoginWebView(
+                onReady: { action in
+                    DispatchQueue.main.async { captureAction = action }
+                },
+                onLoggedIn: { cookies in
+                    onCookiesReceived(cookies)
+                    onDismiss()
+                }
+            )
+        }
+        .frame(width: 720, height: 620)
+    }
+}
+
+struct LoginWebView: NSViewRepresentable {
+    /// Callback die een "capture cookies en sluit" actie doorgeeft zodra de WKWebView klaar is
+    let onReady: ((@escaping () -> Void) -> Void)
+    let onLoggedIn: ([HTTPCookie]) -> Void
+
+    func makeNSView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let wv = WKWebView(frame: .zero, configuration: config)
+        wv.navigationDelegate = context.coordinator
+        wv.load(URLRequest(url: URL(string: "https://tickets.nsoc.itseqr.net")!))
+
+        // Geef de capture-actie door; slaat WKWebView zwak op om retain cycles te voorkomen
+        let callback = onLoggedIn
+        onReady { [weak wv] in
+            guard let wv else { return }
+            wv.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+                DispatchQueue.main.async { callback(cookies) }
             }
         }
+        return wv
     }
+
+    func updateNSView(_ webView: WKWebView, context: Context) {}
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject, WKNavigationDelegate {}
 }
 
 #Preview {
     ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
 }
