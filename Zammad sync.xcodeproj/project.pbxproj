@@ -399,7 +399,8 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
-				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Zammad Sync gebruikt Reminders om jouw Zammad tickets bij te houden.";
+				INFOPLIST_KEY_CFBundleDisplayName = "Reminder sync";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Reminder sync gebruikt Reminders om taken vanuit externe bronnen bij te houden.";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -407,7 +408,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "ITseqr.Zammad-sync";
+				PRODUCT_BUNDLE_IDENTIFIER = "ITseqr.Reminder-sync";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -431,7 +432,8 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
-				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Zammad Sync gebruikt Reminders om jouw Zammad tickets bij te houden.";
+				INFOPLIST_KEY_CFBundleDisplayName = "Reminder sync";
+				INFOPLIST_KEY_NSRemindersFullAccessUsageDescription = "Reminder sync gebruikt Reminders om taken vanuit externe bronnen bij te houden.";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -439,7 +441,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "ITseqr.Zammad-sync";
+				PRODUCT_BUNDLE_IDENTIFIER = "ITseqr.Reminder-sync";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

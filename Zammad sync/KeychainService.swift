@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 enum KeychainService {
-    private static let service = "ITseqr.Zammad-sync"
+    private static let service = "ITseqr.Reminder-sync"
     private static let account = "session-cookies"
 
     static func save(_ cookies: [HTTPCookie]) {
