@@ -92,6 +92,14 @@ struct ContentView: View {
             var msg = "Klaar: \(created) nieuw, \(updated) bijgewerkt"
             if closed > 0 { msg += ", \(closed) afgesloten in Zammad" }
             statusMessage = msg
+        } catch let error as SyncError {
+            switch error {
+            case .notAuthenticated, .apiError(401):
+                appState.logout()
+                statusMessage = "Sessie verlopen — log opnieuw in"
+            default:
+                statusMessage = "Fout: \(error.localizedDescription)"
+            }
         } catch {
             statusMessage = "Fout: \(error.localizedDescription)"
         }

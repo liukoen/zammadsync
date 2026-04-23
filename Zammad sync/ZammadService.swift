@@ -65,8 +65,14 @@ enum ZammadService {
 
     static func validateSession(cookies: [HTTPCookie]) async -> Bool {
         let session = makeSession()
-        let result = try? await get(session, path: "/api/v1/users/me", cookies: cookies)
-        return result?.1 == 200
+        guard let result = try? await get(session, path: "/api/v1/users/me", cookies: cookies),
+              result.1 == 200 else { return false }
+        // Controleer of het een echte ingelogde gebruiker is (niet gast)
+        struct UserMe: Decodable { let id: Int; let login: String? }
+        guard let me = try? JSONDecoder().decode(UserMe.self, from: result.0),
+              me.id > 1,          // id 1 = gast/anoniem
+              me.login != nil else { return false }
+        return true
     }
 
     static func fetchMyOpenTickets(cookies: [HTTPCookie]) async throws -> [ZammadTicket] {
